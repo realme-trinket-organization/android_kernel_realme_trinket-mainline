@@ -1445,6 +1445,18 @@ static void clk_core_disable_unprepare(struct clk_core *core)
 	clk_core_unprepare_lock(core);
 }
 
+/*
+ * Clocks are only held for drivers that release them with clk_sync_state().
+ * The genpd core gives every driver that provides power domains a sync_state()
+ * of its own, which does not release any clocks.
+ */
+static bool clk_core_has_sync_state(struct clk_core *core)
+{
+	struct device_driver *drv = core->dev ? READ_ONCE(core->dev->driver) : NULL;
+
+	return drv && drv->sync_state == clk_sync_state;
+}
+
 static void __init clk_unprepare_unused_subtree(struct clk_core *core)
 {
 	struct clk_core *child;
@@ -1454,7 +1466,7 @@ static void __init clk_unprepare_unused_subtree(struct clk_core *core)
 	hlist_for_each_entry(child, &core->children, child_node)
 		clk_unprepare_unused_subtree(child);
 
-	if (dev_has_sync_state(core->dev) &&
+	if (clk_core_has_sync_state(core) &&
 	    !(core->flags & CLK_DONT_HOLD_STATE))
 		return;
 
@@ -1484,7 +1496,7 @@ static void __init clk_disable_unused_subtree(struct clk_core *core)
 	hlist_for_each_entry(child, &core->children, child_node)
 		clk_disable_unused_subtree(child);
 
-	if (dev_has_sync_state(core->dev) &&
+	if (clk_core_has_sync_state(core) &&
 	    !(core->flags & CLK_DONT_HOLD_STATE))
 		return;
 
@@ -2110,7 +2122,7 @@ static void clk_core_hold_state(struct clk_core *core)
 	if (core->need_sync || !core->boot_enabled)
 		return;
 
-	if (core->orphan || !dev_has_sync_state(core->dev))
+	if (core->orphan || !clk_core_has_sync_state(core))
 		return;
 
 	if (core->flags & CLK_DONT_HOLD_STATE)
