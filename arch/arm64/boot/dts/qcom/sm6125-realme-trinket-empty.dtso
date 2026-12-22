@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * The bootloader wants an overlay in the dtbo partition that matches the
+ * board. This one matches and changes nothing.
+ */
+
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/arm/qcom,ids.h>
+
+/ {
+	qcom,msm-id = <QCOM_ID_SM6125 0x10000>;
+	qcom,board-id = <0x22 0>;
+	oppo,dtsi_no = <19631 19632 19743>;
+};
+
+/* The bootloader refuses an overlay that does not use any label. */
+&tlmm {
+};

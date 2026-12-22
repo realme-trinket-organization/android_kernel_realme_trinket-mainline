@@ -265,6 +265,10 @@ dtb-$(CONFIG_ARCH_QCOM)	+= sm4250-oneplus-billie2.dtb
 dtb-$(CONFIG_ARCH_QCOM)	+= sm4450-qrd.dtb
 dtb-$(CONFIG_ARCH_QCOM)	+= sm6115-fxtec-pro1x.dtb
 dtb-$(CONFIG_ARCH_QCOM)	+= sm6115p-lenovo-j606f.dtb
+# Symbols are needed because the bootloader applies an overlay
+DTC_FLAGS_sm6125-realme-trinket := -@
+dtb-$(CONFIG_ARCH_QCOM)	+= sm6125-realme-trinket.dtb
+dtb-$(CONFIG_ARCH_QCOM)	+= sm6125-realme-trinket-empty.dtbo
 dtb-$(CONFIG_ARCH_QCOM)	+= sm6125-sony-xperia-seine-pdx201.dtb
 dtb-$(CONFIG_ARCH_QCOM) += sm6125-xiaomi-ginkgo.dtb
 dtb-$(CONFIG_ARCH_QCOM)	+= sm6125-xiaomi-laurel-sprout.dtb
