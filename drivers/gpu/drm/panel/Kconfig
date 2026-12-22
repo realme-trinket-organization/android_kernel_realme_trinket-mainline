@@ -702,6 +702,16 @@ config DRM_PANEL_RENESAS_R69328
 	  This panel controller can be found in LG Optimus 4X P895 smartphone
 	  in combination with LCD panel.
 
+config DRM_PANEL_REALME_TRINKET
+	bool "Panels of the realme 5 series"
+	depends on OF
+	depends on DRM_MIPI_DSI
+	depends on BACKLIGHT_CLASS_DEVICE=y
+	help
+	  Say Y here to enable support for the 720x1520 and 720x1600 DSI video
+	  mode panels of the realme 5 series (SM6125). The bootloader tells
+	  which panel a phone has.
+
 config DRM_PANEL_RONBO_RB070D30
 	tristate "Ronbo Electronics RB070D30 panel"
 	depends on OF

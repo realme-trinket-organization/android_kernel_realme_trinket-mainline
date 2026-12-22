@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/display/panel/realme,trinket-panel.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Panels of the realme 5 series
+
+maintainers:
+  - dodyirawan85 <dev.irawans@gmail.com>
+
+description:
+  The phones of this series share one device tree and come with 720x1520 or
+  720x1600 DSI video mode panels of several makers. The controller is a Novatek
+  NT36525B, an Ilitek ILI9881H or a Himax HX83102D. The bootloader detects the
+  panel and passes its name on the kernel command line.
+
+allOf:
+  - $ref: panel-common.yaml#
+
+properties:
+  compatible:
+    const: realme,trinket-panel
+
+  reg:
+    maxItems: 1
+    description: DSI virtual channel
+
+  vddio-supply:
+    description: 1.8 V I/O supply
+
+  port: true
+  reset-gpios: true
+
+required:
+  - compatible
+  - reg
+  - vddio-supply
+  - port
+  - reset-gpios
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/gpio/gpio.h>
+
+    dsi {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        panel@0 {
+            compatible = "realme,trinket-panel";
+            reg = <0>;
+
+            reset-gpios = <&tlmm 90 GPIO_ACTIVE_LOW>;
+            vddio-supply = <&vreg_l9a>;
+
+            port {
+                panel_in: endpoint {
+                    remote-endpoint = <&mdss_dsi0_out>;
+                };
+            };
+        };
+    };
