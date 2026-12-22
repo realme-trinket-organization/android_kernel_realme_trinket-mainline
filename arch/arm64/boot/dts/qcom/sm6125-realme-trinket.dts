@@ -148,6 +148,14 @@
 	};
 };
 
+&gpu {
+	status = "okay";
+
+	zap-shader {
+		firmware-name = "qcom/sm6125/realme/trinket/a610_zap.mbn";
+	};
+};
+
 &hsusb_phy1 {
 	vdd-supply = <&vreg_l7a>;
 	vdda-pll-supply = <&vreg_l10a>;
