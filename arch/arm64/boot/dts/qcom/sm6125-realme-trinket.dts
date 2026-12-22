@@ -163,6 +163,48 @@
 	status = "okay";
 };
 
+&mdss {
+	/*
+	 * Asserting the reset often resets the phone. The DPU driver stops the
+	 * bootloader's splash instead.
+	 */
+	/delete-property/ resets;
+
+	status = "okay";
+};
+
+&mdss_dsi0 {
+	vdda-supply = <&vreg_l18a>;
+	status = "okay";
+
+	/* The bootloader leaves the bias supplies of the panel on */
+	panel@0 {
+		compatible = "realme,trinket-panel";
+		reg = <0>;
+
+		reset-gpios = <&tlmm 90 GPIO_ACTIVE_LOW>;
+		vddio-supply = <&vreg_l9a>;
+
+		pinctrl-0 = <&panel_reset_n>;
+		pinctrl-names = "default";
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+};
+
+&mdss_dsi0_out {
+	remote-endpoint = <&panel_in>;
+	data-lanes = <0 1 2>;
+};
+
+&mdss_dsi0_phy {
+	status = "okay";
+};
+
 &pm6125_gpios {
 	vol_down_n: vol-down-n-state {
 		pins = "gpio5";
@@ -359,6 +401,13 @@
 	 * SM6125 phones reserve.
 	 */
 	gpio-reserved-ranges = <0 4>, <22 2>, <28 6>;
+
+	panel_reset_n: panel-reset-n-state {
+		pins = "gpio90";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-disable;
+	};
 };
 
 &usb3 {
