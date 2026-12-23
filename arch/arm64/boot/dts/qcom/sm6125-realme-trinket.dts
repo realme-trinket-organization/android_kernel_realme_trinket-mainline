@@ -231,6 +231,17 @@
 	status = "okay";
 };
 
+/*
+ * The stock firmware on the modem partition, reached through a link in
+ * /vendor/firmware. There are two builds; adsp_v2 has the drivers of
+ * adsp_v1 and one more.
+ */
+&remoteproc_adsp {
+	firmware-name = "qcom/sm6125/realme/trinket/image/adsp_v2.mdt";
+
+	status = "okay";
+};
+
 &rpm_requests {
 	regulators-0 {
 		compatible = "qcom,rpm-pm6125-regulators";
