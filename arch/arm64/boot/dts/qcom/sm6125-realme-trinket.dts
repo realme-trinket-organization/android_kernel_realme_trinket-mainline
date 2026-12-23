@@ -148,6 +148,10 @@
 	};
 };
 
+&gpi_dma0 {
+	status = "okay";
+};
+
 &gpu {
 	status = "okay";
 
@@ -178,7 +182,7 @@
 	status = "okay";
 
 	/* The bootloader leaves the bias supplies of the panel on */
-	panel@0 {
+	panel: panel@0 {
 		compatible = "realme,trinket-panel";
 		reg = <0>;
 
@@ -220,6 +224,10 @@
 
 &pon_resin {
 	linux,code = <KEY_VOLUMEUP>;
+	status = "okay";
+};
+
+&qupv3_id_0 {
 	status = "okay";
 };
 
@@ -394,6 +402,31 @@
 	status = "okay";
 };
 
+&spi2 {
+	status = "okay";
+
+	/* The panel driver enables this and names the firmware */
+	touchscreen@0 {
+		compatible = "novatek,nt36xxx-spi";
+		reg = <0>;
+		/* The driver refuses more than 8 MHz. The vendor uses 9.6 */
+		spi-max-frequency = <8000000>;
+		/* Reads arrive shifted by one bit in mode 0 */
+		spi-cpol;
+		spi-cpha;
+		interrupts-extended = <&tlmm 88 IRQ_TYPE_EDGE_RISING>;
+		reset-gpios = <&tlmm 87 GPIO_ACTIVE_LOW>;
+		panel = <&panel>;
+		touchscreen-size-x = <720>;
+		touchscreen-size-y = <1600>;
+
+		pinctrl-0 = <&touch_int_n &touch_reset_n>;
+		pinctrl-names = "default";
+
+		status = "disabled";
+	};
+};
+
 &tlmm {
 	/*
 	 * Reading a pin owned by the secure world resets the phone. Which pins
@@ -406,6 +439,20 @@
 		pins = "gpio90";
 		function = "gpio";
 		drive-strength = <8>;
+		bias-disable;
+	};
+
+	touch_int_n: touch-int-n-state {
+		pins = "gpio88";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-down;
+	};
+
+	touch_reset_n: touch-reset-n-state {
+		pins = "gpio87";
+		function = "gpio";
+		drive-strength = <2>;
 		bias-disable;
 	};
 };
