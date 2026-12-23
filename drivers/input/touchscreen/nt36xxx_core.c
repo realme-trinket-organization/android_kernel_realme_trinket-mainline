@@ -804,7 +804,7 @@ upload:
 		ret = nt36xxx_download_firmware_hw_crc(ts);
 		if (ret) {
 			dev_err(ts->dev, "nt36xxx_download_firmware_hw_crc fail!");
-			goto release_fw_buf;
+			goto exit;
 		}
 
 	} else {
@@ -860,13 +860,13 @@ upload:
 	/* nvt_check_fw_reset_state() */
 	ret = nt36xxx_check_reset_state(ts, NT36XXX_STATE_INIT);
 	if (ret)
-		goto release_fw_buf;
+		goto exit;
 
 check_fw:
 	/* nvt_get_fw_info() */
 	ret = regmap_raw_read(ts->regmap, ts->mmap[MMAP_EVENT_BUF_ADDR] | NT36XXX_EVT_FWINFO, val, 16);
 	if (ret)
-		goto release_fw_buf;
+		goto exit;
 
 	/* val[0] is a dummy byte, then the version and its complement */
 	dev_dbg(ts->dev, "Get default fw_ver=%d, max_x=%d, max_y=%d\n",
@@ -897,7 +897,7 @@ exit:
 /*yell*/
 static void nt36xxx_download_firmware(struct work_struct *work) {
 	struct nt36xxx_ts *ts = container_of(work, struct nt36xxx_ts, work.work);
-	int ret;
+	int i, ret;
 
 	/* Disable power management runtime for the device */
 	pm_runtime_disable(ts->dev);
@@ -911,17 +911,23 @@ static void nt36xxx_download_firmware(struct work_struct *work) {
 	/* Or an upload that fails after an earlier one worked is not retried */
 	ts->status &= ~NT36XXX_STATUS_DOWNLOAD_COMPLETE;
 
-	/* Stop the MCU after disabling interrupts */
-	ret = nt36xxx_eng_reset_idle(ts);
-	if (ret) {
-		dev_err(ts->dev, "Failed to reset the chip\n");
-		goto skip;
+	/* A glitch must not leave the touchscreen dead until the next retry */
+	for (i = 0; i < NT36XXX_UPLOAD_ATTEMPTS; i++) {
+		/* Stop the MCU after disabling interrupts */
+		ret = nt36xxx_eng_reset_idle(ts);
+		if (ret) {
+			dev_err(ts->dev, "Failed to reset the chip\n");
+			continue;
+		}
+
+		/* Download firmware using the internal function */
+		_nt36xxx_boot_download_firmware(ts);
+
+		/* Without the file another attempt can not help */
+		if (ts->status & NT36XXX_STATUS_DOWNLOAD_COMPLETE || !ts->fw_entry.data)
+			break;
 	}
 
-	/* Download firmware using the internal function */
-	_nt36xxx_boot_download_firmware(ts);
-
-skip:
 	/* Enable touch screen IRQ and power management runtime */
 	enable_irq(ts->irq);
 	pm_runtime_enable(ts->dev);
@@ -929,7 +935,7 @@ skip:
 	/* If the download is not complete, reschedule the delayed work after 4000ms */
 	if (!(ts->status & NT36XXX_STATUS_DOWNLOAD_COMPLETE)) {
 		cancel_delayed_work(&ts->work);
-		schedule_delayed_work(&ts->work, 4000);
+		schedule_delayed_work(&ts->work, msecs_to_jiffies(4000));
 	}
 }
 

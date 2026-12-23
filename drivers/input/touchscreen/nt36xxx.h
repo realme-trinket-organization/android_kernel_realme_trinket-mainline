@@ -35,6 +35,7 @@
 /* Misc */
 #define NT36XXX_NUM_SUPPLIES	 2
 #define NT36XXX_MAX_RETRIES	 5
+#define NT36XXX_UPLOAD_ATTEMPTS 3
 #define NT36XXX_MAX_FW_RST_RETRY 50
 
 enum nt36xxx_chips {
