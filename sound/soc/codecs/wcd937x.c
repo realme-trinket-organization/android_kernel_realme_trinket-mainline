@@ -63,6 +63,8 @@ enum {
 	HPH_COMP_DELAY,
 	HPH_PA_DELAY,
 	AMIC2_BCS_ENABLE,
+	AUX_PA_ON,
+	EAR_PA_ON,
 };
 
 enum {
@@ -731,8 +733,10 @@ static int wcd937x_codec_enable_aux_pa(struct snd_soc_dapm_widget *w,
 						      WCD937X_ANA_RX_SUPPLIES,
 						      BIT(1), BIT(1));
 		enable_irq(wcd937x->aux_pdm_wd_int);
+		set_bit(AUX_PA_ON, &wcd937x->status_mask);
 		break;
 	case SND_SOC_DAPM_PRE_PMD:
+		clear_bit(AUX_PA_ON, &wcd937x->status_mask);
 		disable_irq_nosync(wcd937x->aux_pdm_wd_int);
 		break;
 	case SND_SOC_DAPM_POST_PMD:
@@ -789,8 +793,10 @@ static int wcd937x_codec_enable_ear_pa(struct snd_soc_dapm_widget *w,
 			enable_irq(wcd937x->aux_pdm_wd_int);
 		else
 			enable_irq(wcd937x->hphl_pdm_wd_int);
+		set_bit(EAR_PA_ON, &wcd937x->status_mask);
 		break;
 	case SND_SOC_DAPM_PRE_PMD:
+		clear_bit(EAR_PA_ON, &wcd937x->status_mask);
 		if (wcd937x->ear_rx_path & EAR_RX_PATH_AUX)
 			disable_irq_nosync(wcd937x->aux_pdm_wd_int);
 		else
@@ -2654,6 +2660,35 @@ static int wcd937x_codec_free(struct snd_pcm_substream *substream,
 	return sdw_stream_remove_slave(wcd->sdev, wcd->sruntime);
 }
 
+/*
+ * The SoundWire stream stops in hw_free, before DAPM turns the PAs off. Without
+ * data the PDM input sits at its lowest level, and a PA that is still on plays
+ * that step as a pop. Turn the AUX and EAR PAs off here, while data still flows.
+ */
+static int wcd937x_mute_stream(struct snd_soc_dai *dai, int mute, int direction)
+{
+	struct snd_soc_component *component = dai->component;
+	struct wcd937x_priv *wcd937x = snd_soc_component_get_drvdata(component);
+	unsigned int val = mute ? 0 : BIT(7);
+
+	if (direction != SNDRV_PCM_STREAM_PLAYBACK)
+		return 0;
+
+	if (test_bit(AUX_PA_ON, &wcd937x->status_mask)) {
+		snd_soc_component_update_bits(component, WCD937X_AUX_AUXPA,
+					      BIT(7), val);
+		usleep_range(2000, 2010);
+	}
+
+	if (test_bit(EAR_PA_ON, &wcd937x->status_mask)) {
+		snd_soc_component_update_bits(component, WCD937X_ANA_EAR,
+					      BIT(7), val);
+		usleep_range(7000, 7010);
+	}
+
+	return 0;
+}
+
 static int wcd937x_codec_set_sdw_stream(struct snd_soc_dai *dai,
 					void *stream, int direction)
 {
@@ -2708,6 +2743,7 @@ static int wcd937x_get_channel_map(const struct snd_soc_dai *dai,
 static const struct snd_soc_dai_ops wcd937x_sdw_dai_ops = {
 	.hw_params = wcd937x_codec_hw_params,
 	.hw_free = wcd937x_codec_free,
+	.mute_stream = wcd937x_mute_stream,
 	.set_stream = wcd937x_codec_set_sdw_stream,
 	.get_channel_map = wcd937x_get_channel_map,
 };
