@@ -42,6 +42,8 @@ struct trinket_panel_variant {
 	u16 max_brightness;
 	/* The register of some panels has more bits than the vendor driver uses */
 	u8 brightness_shift;
+	/* Firmware of the touch controller, for the panels with a driver */
+	const char *touch_firmware;
 };
 
 struct trinket_panel {
@@ -461,6 +463,7 @@ static const struct trinket_panel_variant trinket_panel_variants[] = {
 		.reset_ms = { 5, 5, 5 },
 		INIT_COMMANDS(nt36525b_hlt_boe_on, sleep_20_120),
 		.max_brightness = 2047,
+		.touch_firmware = "tp/19631/nt_hlt_fw.bin",
 	},
 	{
 		.name = "dsi_nt36525b_hlt_boe_gg3_video_display",
@@ -480,6 +483,7 @@ static const struct trinket_panel_variant trinket_panel_variants[] = {
 		.reset_ms = { 5, 5, 5 },
 		INIT_COMMANDS(nt36525b_hlt_boe_on, sleep_20_120),
 		.max_brightness = 2047,
+		.touch_firmware = "tp/19743/nt_hltg_fw.bin",
 	},
 	{
 		.name = "dsi_ili9881h_truly_auo_gg3_video_display",
@@ -524,7 +528,9 @@ static int __init trinket_panel_parse_name(char *str)
 }
 early_param("msm_drm.dsi_display0", trinket_panel_parse_name);
 
-static void __init trinket_panel_disable_node(struct device_node *np)
+/* The name and the value are not copied: pass strings that stay */
+static void __init trinket_panel_set_property(struct device_node *np,
+					      char *name, const char *value)
 {
 	struct property *prop;
 
@@ -535,11 +541,11 @@ static void __init trinket_panel_disable_node(struct device_node *np)
 	if (!prop)
 		return;
 
-	prop->name = "status";
-	prop->value = "disabled";
-	prop->length = sizeof("disabled");
+	prop->name = name;
+	prop->value = (void *)value;
+	prop->length = strlen(value) + 1;
 	if (of_update_property(np, prop))
-		pr_err("realme-trinket-panel: cannot disable %pOF\n", np);
+		pr_err("realme-trinket-panel: cannot set %s of %pOF\n", name, np);
 }
 
 /*
@@ -559,8 +565,8 @@ static int __init trinket_panel_keep_bootloader_image(void)
 		dsi = of_get_parent(panel);
 		mdss = of_get_parent(dsi);
 		dispcc = of_find_compatible_node(NULL, NULL, "qcom,sm6125-dispcc");
-		trinket_panel_disable_node(mdss);
-		trinket_panel_disable_node(dispcc);
+		trinket_panel_set_property(mdss, "status", "disabled");
+		trinket_panel_set_property(dispcc, "status", "disabled");
 		of_node_put(dispcc);
 		of_node_put(mdss);
 		of_node_put(dsi);
@@ -570,6 +576,27 @@ static int __init trinket_panel_keep_bootloader_image(void)
 	return 0;
 }
 arch_initcall(trinket_panel_keep_bootloader_image);
+
+/*
+ * The touch controller is part of the panel, so which one there is and what
+ * firmware it takes follow from the panel.
+ */
+static int __init trinket_panel_enable_touch(void)
+{
+	struct device_node *touch;
+
+	if (!trinket_panel_detected || !trinket_panel_detected->touch_firmware)
+		return 0;
+
+	touch = of_find_compatible_node(NULL, NULL, "novatek,nt36xxx-spi");
+	trinket_panel_set_property(touch, "firmware-name",
+				   trinket_panel_detected->touch_firmware);
+	trinket_panel_set_property(touch, "status", "okay");
+	of_node_put(touch);
+
+	return 0;
+}
+arch_initcall(trinket_panel_enable_touch);
 
 static inline struct trinket_panel *to_trinket_panel(struct drm_panel *panel)
 {
