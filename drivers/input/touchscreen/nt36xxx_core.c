@@ -635,8 +635,8 @@ static int32_t nvt_bin_header_parser(struct device *dev, int hw_crc, const u8 *f
 			sprintf(bin_map[list].name, "Overlay-%d", (list- ilm_dlm_num - info_sec_num));
 		}
 
-		/* BIN size error detect */
-		if ((bin_map[list].bin_addr + bin_map[list].size) > fwsize) {
+		/* BIN size error detect, a section holds size + 1 bytes */
+		if ((bin_map[list].bin_addr + bin_map[list].size) >= fwsize) {
 			dev_err(dev, "access range (0x%08X to 0x%08X) is larger than bin size!\n",
 					bin_map[list].bin_addr, bin_map[list].bin_addr + bin_map[list].size);
 			return -EINVAL;
@@ -720,15 +720,14 @@ static void _nt36xxx_boot_download_firmware(struct nt36xxx_ts *ts) {
 	 */
 	ts->fw_entry.data = devm_kmemdup(ts->dev, fw_entry->data, fw_entry->size, GFP_KERNEL | GFP_DMA);
 
+	ts->fw_entry.size = fw_entry->size;
+
 	release_firmware(fw_entry);
 
 	if (!ts->fw_entry.data) {
 		dev_err(ts->dev, "memdup fw_data fail\n");
 		goto exit;
 	}
-	ts->fw_entry.size = fw_entry->size;
-
-	WARN_ON(ts->fw_entry.data[0] != fw_entry->data[0]);
 
 	for (i = (ts->fw_entry.size / 4096); i > 0; i--) {
 		if (strncmp(&ts->fw_entry.data[i * 4096 - 3], "NVT", 3) == 0) {
@@ -847,10 +846,10 @@ check_fw:
 	goto exit;
 
 release_fw_buf:
-	kfree(ts->bin_map);
+	devm_kfree(ts->dev, ts->bin_map);
 	ts->bin_map = NULL;
 release_fw:
-	kfree(ts->fw_entry.data);
+	devm_kfree(ts->dev, ts->fw_entry.data);
 	ts->fw_entry.data = NULL;
 	ts->fw_entry.size = 0;
 exit:
