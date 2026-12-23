@@ -874,7 +874,7 @@ check_fw:
 				val[1], ts->prop.max_x, ts->prop.max_y);
 
 	if (val[1] + val[2] != 0xff && retry < 5) {
-		dev_err(ts->dev, "FW info is broken! fw_ver=0x%02X, ~fw_ver=0x%02X\n", val[1], val[2]);
+		dev_dbg(ts->dev, "FW info is broken! fw_ver=0x%02X, ~fw_ver=0x%02X\n", val[1], val[2]);
 		retry++;
 		goto check_fw;
 	}
