@@ -300,6 +300,15 @@
 	status = "okay";
 };
 
+/* The stock IPA firmware, signed by OPPO */
+&ipa {
+	qcom,gsi-loader = "self";
+	memory-region = <&ipa_fw_mem>;
+	firmware-name = "qcom/sm6125/realme/trinket/ipa_fws.mbn";
+
+	status = "okay";
+};
+
 &mdss {
 	/*
 	 * Asserting the reset often resets the phone. The DPU driver stops the
