@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/soc/qcom/oppo,project-info.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: OPPO project record
+
+maintainers:
+  - Bjorn Andersson <andersson@kernel.org>
+
+description:
+  The bootloader of OPPO and realme phones records in Qualcomm shared memory
+  which board it runs on. This node asks the kernel to show that record.
+
+properties:
+  compatible:
+    const: oppo,project-info
+
+required:
+  - compatible
+
+additionalProperties: false
+
+examples:
+  - |
+    oppo-project-info {
+        compatible = "oppo,project-info";
+    };
