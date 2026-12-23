@@ -51,8 +51,9 @@ static int nt36xxx_spi_write(void *dev, const void *data,
 
 	dev_dbg(dev, "%s len=0x%lx", __func__, len);
 
-	spi_write(spi, data, 3);
-	ret = spi_write(spi, (u8 *)data + 3, len - 3);
+	ret = spi_write(spi, data, 3);
+	if (!ret)
+		ret = spi_write(spi, (u8 *)data + 3, len - 3);
 	if (ret)
 		dev_err(dev, "transfer err %d\n ", ret);
 	else if (DEBUG) {

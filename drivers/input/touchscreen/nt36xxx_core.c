@@ -687,6 +687,7 @@ static int32_t nvt_bin_header_parser(struct device *dev, int hw_crc, const u8 *f
 }
 
 static int32_t nt36xxx_download_firmware_hw_crc(struct nt36xxx_ts *ts) {
+	int ret;
 	uint32_t list = 0;
 	uint32_t bin_addr, sram_addr, size;
 	struct nvt_ts_bin_map *bin_map = ts->bin_map;
@@ -721,8 +722,13 @@ static int32_t nt36xxx_download_firmware_hw_crc(struct nt36xxx_ts *ts) {
 			int window_size = ((size - j) / NT36XXX_TRANSFER_LEN) ? NT36XXX_TRANSFER_LEN :
 						((size - j) % NT36XXX_TRANSFER_LEN);
 
-			regmap_bulk_write(ts->regmap, sram_addr + j, &ts->fw_entry.data[bin_addr + j],
-							 window_size);
+			ret = regmap_bulk_write(ts->regmap, sram_addr + j,
+						&ts->fw_entry.data[bin_addr + j], window_size);
+			if (ret) {
+				dev_err(ts->dev, "Cannot write %s: %d\n",
+					bin_map[list].name, ret);
+				return ret;
+			}
 		}
 
 	}
