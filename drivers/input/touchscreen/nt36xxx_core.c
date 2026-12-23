@@ -250,9 +250,16 @@ static int nt36xxx_eng_reset_idle(struct nt36xxx_ts *ts)
 		return -EINVAL;
 	}
 
+	/* The MCU is stopped with the reset line of the touch asserted */
+	gpiod_set_value_cansleep(ts->reset_gpio, 1);
+	usleep_range(1000, 2000);
+
 	/* HACK to output something without read */
 	ret = regmap_write(ts->regmap, ts->mmap[MMAP_ENG_RST_ADDR],
 					   0x5a);
+	usleep_range(1000, 2000);
+	gpiod_set_value_cansleep(ts->reset_gpio, 0);
+	usleep_range(10000, 11000);
 	if (ret) {
 		dev_err(ts->dev, "%s regmap write error\n", __func__);
 		return ret;
