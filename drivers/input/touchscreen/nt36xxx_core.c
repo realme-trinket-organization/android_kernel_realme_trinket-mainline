@@ -221,7 +221,6 @@ static const struct nt36xxx_trim_table trim_id_table[] = {
 		.hw_crc = 2,  /* 3Bytes */
 		.mmap = nt36675_memory_maps,
 	},
-	{ },
 };
 
 const u32 nt36675_memory_maps[] = {
