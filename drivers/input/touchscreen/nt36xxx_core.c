@@ -1124,7 +1124,9 @@ static int __maybe_unused nt36xxx_internal_pm_suspend(struct device *dev)
 	cancel_delayed_work_sync(&ts->work);
 
 	if (ts->mmap[MMAP_EVENT_BUF_ADDR]) {
-		ret = regmap_write(ts->regmap, ts->mmap[MMAP_EVENT_BUF_ADDR], NT36XXX_CMD_ENTER_SLEEP);
+		ret = regmap_write(ts->regmap,
+				   ts->mmap[MMAP_EVENT_BUF_ADDR] | NT36XXX_EVT_HOST_CMD,
+				   NT36XXX_CMD_ENTER_SLEEP);
 	}
 
 	if (ret)
