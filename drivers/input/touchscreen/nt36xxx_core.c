@@ -1163,6 +1163,10 @@ static int __maybe_unused nt36xxx_internal_pm_suspend(struct device *dev)
 
 	cancel_delayed_work_sync(&ts->work);
 
+	/* Or a finger on the screen now stays down until its slot is used again */
+	input_mt_sync_frame(ts->input);
+	input_sync(ts->input);
+
 	if (ts->mmap[MMAP_EVENT_BUF_ADDR]) {
 		ret = regmap_write(ts->regmap,
 				   ts->mmap[MMAP_EVENT_BUF_ADDR] | NT36XXX_EVT_HOST_CMD,
