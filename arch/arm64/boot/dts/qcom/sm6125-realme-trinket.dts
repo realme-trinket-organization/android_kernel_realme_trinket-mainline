@@ -9,6 +9,7 @@
 /dts-v1/;
 
 #include <dt-bindings/arm/qcom,ids.h>
+#include <dt-bindings/firmware/qcom,scm.h>
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/input/input.h>
 #include <dt-bindings/input/gpio-keys.h>
@@ -83,6 +84,22 @@
 			pmsg-size = <0x80000>;
 			ecc-size = <16>;
 			no-map;
+		};
+
+		/*
+		 * Buffer between the modem and its file server. The stock kernel
+		 * allocates it too, so it has no fixed address. 2 MiB and a
+		 * guard page on each side.
+		 */
+		rmtfs_mem: rmtfs {
+			compatible = "qcom,rmtfs-mem";
+			size = <0x0 0x202000>;
+			alloc-ranges = <0x0 0x80000000 0x0 0x40000000>;
+			no-map;
+
+			qcom,use-guard-pages;
+			qcom,client-id = <1>;
+			qcom,vmid = <QCOM_SCM_VMID_MSS_MSA QCOM_SCM_VMID_NAV>;
 		};
 
 		camera_mem: memory@6ab00000 {
@@ -239,6 +256,11 @@
 &remoteproc_adsp {
 	firmware-name = "qcom/sm6125/realme/trinket/image/adsp_v2.mdt";
 
+	status = "okay";
+};
+
+&remoteproc_mpss {
+	firmware-name = "qcom/sm6125/realme/trinket/image/modem.mdt";
 	status = "okay";
 };
 
