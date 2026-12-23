@@ -1014,6 +1014,7 @@ static int nt36xxx_input_dev_config(struct nt36xxx_ts *ts, const struct input_id
 int nt36xxx_probe(struct device *dev, int irq, const struct input_id *id,
 			struct regmap *regmap)
 {
+	unsigned long irq_flags;
 	const struct nt36xxx_chip_data *chip_data;
 	int ret;
 
@@ -1126,26 +1127,38 @@ skip_regulators:
 			return ret;
 	}
 
+	/* Set up delayed work for firmware download */
+	ret = devm_delayed_work_autocancel(dev, &ts->work, nt36xxx_download_firmware);
+	if (ret)
+		return ret;
+
+	/*
+	 * Preparing the panel resets the chip, which loses its firmware, so
+	 * as a follower stay off until the panel says it is on.
+	 */
+	irq_flags = IRQ_TYPE_EDGE_RISING | IRQF_ONESHOT;
+	if (drm_is_panel_follower(dev)) {
+		irq_flags |= IRQF_NO_AUTOEN;
+		ts->status |= NT36XXX_STATUS_SUSPEND;
+	}
+
 	/* Request threaded IRQ for touch screen interrupts */
 	ret = devm_request_threaded_irq(dev, ts->irq, NULL, nt36xxx_irq_handler,
-			 IRQ_TYPE_EDGE_RISING | IRQF_ONESHOT, dev_name(dev), ts);
+			 irq_flags, dev_name(dev), ts);
 	if (ret) {
 			dev_err(dev, "request irq failed: %d\n", ret);
 			return ret;
 	}
 
-	/* Set up delayed work for firmware download */
-	devm_delayed_work_autocancel(dev, &ts->work, nt36xxx_download_firmware);
-
-	/* Schedule the delayed work */
-	schedule_delayed_work(&ts->work, 0);
-
 	/* If the device follows a DRM panel, configure panel follower */
 	if (drm_is_panel_follower(dev)) {
 		ts->panel_follower.funcs = &nt36xxx_panel_follower_funcs;
+		/* Calls panel_prepared() at once if the panel is on */
 		ret = devm_drm_panel_add_follower(dev, &ts->panel_follower);
 		if (ret)
 			return dev_err_probe(dev, ret, "cannot follow the panel\n");
+	} else {
+		schedule_delayed_work(&ts->work, 0);
 	}
 
 	dev_info(dev, "Novatek touchscreen initialized\n");
