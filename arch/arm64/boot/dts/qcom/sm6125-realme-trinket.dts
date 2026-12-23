@@ -194,6 +194,11 @@
 		#sound-dai-cells = <1>;
 	};
 
+	/* Which of the boards this is, for the modem's NV data */
+	oppo-project-info {
+		compatible = "oppo,project-info";
+	};
+
 	sound {
 		compatible = "qcom,sm6125-sndcard";
 		model = "realme-trinket";
