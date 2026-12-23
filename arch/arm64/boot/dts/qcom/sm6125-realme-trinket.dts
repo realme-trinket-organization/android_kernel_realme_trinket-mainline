@@ -233,6 +233,15 @@
 			};
 		};
 
+		/* Calls: from the modem to the codec inside the DSP */
+		cs-voice-dai-link {
+			link-name = "CS-Voice";
+
+			cpu {
+				sound-dai = <&q6voicedai>;
+			};
+		};
+
 		wcd-playback-dai-link {
 			link-name = "WCD Playback";
 
