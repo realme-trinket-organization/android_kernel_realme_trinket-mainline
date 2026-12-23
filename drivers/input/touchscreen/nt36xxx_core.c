@@ -1108,7 +1108,9 @@ skip_regulators:
 	/* If the device follows a DRM panel, configure panel follower */
 	if (drm_is_panel_follower(dev)) {
 		ts->panel_follower.funcs = &nt36xxx_panel_follower_funcs;
-		devm_drm_panel_add_follower(dev, &ts->panel_follower);
+		ret = devm_drm_panel_add_follower(dev, &ts->panel_follower);
+		if (ret)
+			return dev_err_probe(dev, ret, "cannot follow the panel\n");
 	}
 
 	dev_info(dev, "Novatek touchscreen initialized\n");
