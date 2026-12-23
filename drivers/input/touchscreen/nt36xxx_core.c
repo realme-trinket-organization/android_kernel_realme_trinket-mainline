@@ -883,17 +883,10 @@ static void nt36xxx_download_firmware(struct work_struct *work) {
 	/* Or an upload that fails after an earlier one worked is not retried */
 	ts->status &= ~NT36XXX_STATUS_DOWNLOAD_COMPLETE;
 
-	/* Check and configure the touch screen chip after disabling interrupts */
+	/* Stop the MCU after disabling interrupts */
 	ret = nt36xxx_eng_reset_idle(ts);
 	if (ret) {
-		dev_err(ts->dev, "Failed to check chip version\n");
-		goto skip;
-	}
-
-	/* Set memory maps for the specific chip version */
-	ret = nt36xxx_chip_version_init(ts);
-	if (ret) {
-		dev_err(ts->dev, "Failed to check chip version\n");
+		dev_err(ts->dev, "Failed to reset the chip\n");
 		goto skip;
 	}
 
