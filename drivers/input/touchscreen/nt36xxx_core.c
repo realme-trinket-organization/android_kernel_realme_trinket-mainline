@@ -873,6 +873,9 @@ static void nt36xxx_download_firmware(struct work_struct *work) {
 	/* Cancel any pending delayed work */
 	cancel_delayed_work(&ts->work);
 
+	/* Or an upload that fails after an earlier one worked is not retried */
+	ts->status &= ~NT36XXX_STATUS_DOWNLOAD_COMPLETE;
+
 	/* Check and configure the touch screen chip after disabling interrupts */
 	ret = nt36xxx_eng_reset_idle(ts);
 	if (ret) {
