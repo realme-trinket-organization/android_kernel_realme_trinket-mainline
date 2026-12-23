@@ -10,6 +10,7 @@
 #define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
 
 #include <linux/debugfs.h>
+#include <linux/delay.h>
 #include <linux/dma-buf.h>
 #include <linux/of_irq.h>
 #include <linux/pm_opp.h>
@@ -1139,6 +1140,36 @@ unsigned long dpu_kms_get_clk_rate(struct dpu_kms *dpu_kms, char *clock_name)
 
 #define	DPU_PERF_DEFAULT_MAX_CORE_CLK_RATE	412500000
 
+/*
+ * A bootloader which shows a splash leaves a timing engine running. Without
+ * a reset of the display block nothing stops it, and reprogramming a running
+ * engine leaves the DSI host waiting for frames which never end.
+ */
+static void dpu_kms_stop_timing_engines(struct dpu_kms *dpu_kms)
+{
+	bool stopped = false;
+	int i;
+
+	for (i = INTF_0; i < INTF_MAX; i++) {
+		struct dpu_hw_intf *intf = dpu_rm_get_intf(&dpu_kms->rm, i);
+		struct dpu_hw_intf_status status;
+
+		if (!intf || !intf->ops.get_status || !intf->ops.enable_timing)
+			continue;
+
+		intf->ops.get_status(intf, &status);
+		if (!status.is_en)
+			continue;
+
+		intf->ops.enable_timing(intf, 0);
+		stopped = true;
+	}
+
+	/* An engine stops at the end of the frame it is sending */
+	if (stopped)
+		msleep(40);
+}
+
 static int dpu_kms_hw_init(struct msm_kms *kms)
 {
 	struct dpu_kms *dpu_kms;
@@ -1207,6 +1238,8 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 		DPU_ERROR("rm init failed: %d\n", rc);
 		goto err_pm_put;
 	}
+
+	dpu_kms_stop_timing_engines(dpu_kms);
 
 	dpu_kms->hw_mdp = dpu_hw_mdptop_init(dev,
 					     dpu_kms->catalog->mdp,
