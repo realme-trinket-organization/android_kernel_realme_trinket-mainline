@@ -14,7 +14,7 @@
 /* FW Param address */
 #define NT36XXX_FW_ADDR		0x01
 
-#define NT36XXX_TRANSFER_LEN	(63*1024)
+#define NT36XXX_TRANSFER_LEN	(16*1024)
 
 /* due to extra framework layer, the transfer trunk is as small as
  * 128 otherwize dma error happened, all routed to spi_sync()
