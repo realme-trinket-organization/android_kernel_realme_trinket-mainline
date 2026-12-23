@@ -62,6 +62,15 @@ config QCOM_MDT_LOADER
 	tristate
 	select QCOM_SCM
 
+config QCOM_OPPO_PROJECT
+	tristate "OPPO project record"
+	depends on ARCH_QCOM
+	depends on QCOM_SMEM
+	help
+	  Show which board an OPPO or realme phone is, as recorded by its
+	  bootloader in shared memory. Userspace picks the modem's NV data
+	  by it.
+
 config QCOM_OCMEM
 	tristate "Qualcomm On Chip Memory (OCMEM) driver"
 	depends on ARCH_QCOM
