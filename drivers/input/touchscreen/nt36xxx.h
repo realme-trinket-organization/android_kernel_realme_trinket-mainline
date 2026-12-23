@@ -125,6 +125,7 @@ struct nt36xxx_trim_table {
 	enum nt36xxx_chips mapid;
 	uint8_t carrier_system;
 	uint8_t hw_crc;
+	const u32 *mmap;
 };
 
 int nt36xxx_probe(struct device *dev, int irq, const struct input_id *id,

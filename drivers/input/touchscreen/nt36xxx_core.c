@@ -117,6 +117,24 @@ struct nt36xxx_ts {
 	const struct nt36xxx_chip_data *data;
 };
 
+/* The NT36525B has the register layout of the NT36672A */
+static const u32 nt36672a_memory_maps[] = {
+	[MMAP_EVENT_BUF_ADDR] = 0x21C00,
+	[MMAP_BOOT_RDY_ADDR] = 0x3F10D,
+	[MMAP_ILM_LENGTH_ADDR] = 0x3F118,
+	[MMAP_DLM_LENGTH_ADDR] = 0x3F130,
+	[MMAP_ILM_DES_ADDR] = 0x3F128,
+	[MMAP_DLM_DES_ADDR] = 0x3F12C,
+	[MMAP_G_ILM_CHECKSUM_ADDR] = 0x3F100,
+	[MMAP_G_DLM_CHECKSUM_ADDR] = 0x3F104,
+	[MMAP_R_ILM_CHECKSUM_ADDR] = 0x3F120,
+	[MMAP_BLD_CRC_EN_ADDR] = 0x3F30E,
+	[MMAP_SWRST_N8_ADDR] = 0x03F0FE,
+	[MMAP_ENG_RST_ADDR] = 0x7FFF80,
+	[MMAP_MAGIC_NUMBER_0X1F64E_ADDR] = 0x1F64E,
+	[MMAP_TOP_ADDR] = 0xffffff,
+};
+
 static const struct nt36xxx_trim_table trim_id_table[] = {
 #if 0
 	/* TODO: port and test all related module */
@@ -182,16 +200,26 @@ static const struct nt36xxx_trim_table trim_id_table[] = {
 	},
 #endif
 	{
+		/* NT36525B, it reports 0x0B after a reset */
+		.id = { 0x0B, 0xFF, 0xFF, 0x25, 0x65, 0x03 },
+		.mask = { 1, 0, 0, 1, 1, 1 },
+		.mapid = NT36525_IC,
+		.hw_crc = 1,
+		.mmap = nt36672a_memory_maps,
+	},
+	{
 		.id = { 0xFF, 0xFF, 0xFF, 0x75, 0x66, 0x03 },
 		.mask = { 0, 0, 0, 1, 1, 1 },
 		.mapid = NT36675_IC,
 		.hw_crc = 2,  /* 3Bytes */
+		.mmap = nt36675_memory_maps,
 	},
 	{
 		.id = { 0x0C, 0xFF, 0xFF, 0x72, 0x66, 0x03 },
 		.mask = { 1, 0, 0, 1, 1, 1 },
 		.mapid = NT36675_IC,
 		.hw_crc = 2,  /* 3Bytes */
+		.mmap = nt36675_memory_maps,
 	},
 	{ },
 };
@@ -508,7 +536,8 @@ static int nt36xxx_chip_version_init(struct nt36xxx_ts *ts)
 					goto exit;
 				}
 
-				WARN_ON(ts->hw_crc < 1);
+				memcpy(ts->mmap_data, trim_id_table[list].mmap,
+				       sizeof(ts->mmap_data));
 
 				dev_dbg(ts->dev, "hw crc support=%d\n", ts->hw_crc);
 
@@ -708,8 +737,6 @@ static void _nt36xxx_boot_download_firmware(struct nt36xxx_ts *ts) {
 	const struct firmware *fw_entry;
 	u8 val[8 * 4] = {0};
 
-	WARN_ON(ts->hw_crc != 2);
-
 	/* supposed we need to load once and use many time */
 	if (ts->fw_entry.data)
 		goto upload;
@@ -786,11 +813,12 @@ upload:
 		goto release_fw_buf;
 	}
 
-	/* set ilm & dlm reg bank */
+	/* set ilm & dlm reg bank, a length is 2 bytes with a hw_crc of 1 */
 	for (i = 0; i < ts->fw_data.partition; i++) {
 		if (0 == strncmp(ts->bin_map[i].name, "ILM", 3)) {
 			regmap_raw_write(ts->regmap, ts->mmap[MMAP_ILM_DES_ADDR], &ts->bin_map[i].sram_addr, 3);
-			regmap_raw_write(ts->regmap, ts->mmap[MMAP_ILM_LENGTH_ADDR], &ts->bin_map[i].size, 3);
+			regmap_raw_write(ts->regmap, ts->mmap[MMAP_ILM_LENGTH_ADDR], &ts->bin_map[i].size,
+						ts->hw_crc == 1 ? 2 : 3);
 
 			/* crc > 1 then len = 4, crc = 1 then len = 3 */
 			regmap_raw_write(ts->regmap, ts->mmap[MMAP_G_ILM_CHECKSUM_ADDR], &ts->bin_map[i].crc,
@@ -798,7 +826,8 @@ upload:
 		}
 		if (0 == strncmp(ts->bin_map[i].name, "DLM", 3)) {
 			regmap_raw_write(ts->regmap, ts->mmap[MMAP_DLM_DES_ADDR], &ts->bin_map[i].sram_addr, 3);
-			regmap_raw_write(ts->regmap, ts->mmap[MMAP_DLM_LENGTH_ADDR], &ts->bin_map[i].size, 3);
+			regmap_raw_write(ts->regmap, ts->mmap[MMAP_DLM_LENGTH_ADDR], &ts->bin_map[i].size,
+						ts->hw_crc == 1 ? 2 : 3);
 
 			/* crc > 1 then len = 4, crc = 1 then len = 3 */
 			regmap_raw_write(ts->regmap, ts->mmap[MMAP_G_DLM_CHECKSUM_ADDR], &ts->bin_map[i].crc,
@@ -1080,10 +1109,6 @@ skip_regulators:
 		dev_err(dev, "Failed to read firmware-name property\n");
 		return ret;
 	}
-
-	/* Сopy the const mmap into drvdata */
-	memcpy(ts->mmap_data, ts->data->mmap, sizeof(ts->mmap_data));
-	ts->mmap = ts->mmap_data;
 
 	ret = nt36xxx_input_dev_config(ts, ts->data->id);
 	if (ret) {
