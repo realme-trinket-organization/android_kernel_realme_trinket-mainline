@@ -137,8 +137,7 @@ static int nt36xxx_spi_probe(struct spi_device *spi)
 		return -ENOMEM;
 	}
 
-	/* Set SPI mode and bits per word, and perform SPI setup */
-	spi->mode = SPI_MODE_0;
+	/* The SPI mode comes from the device tree */
 	spi->bits_per_word = 8;
 	ret = spi_setup(spi);
 	if (ret) {
