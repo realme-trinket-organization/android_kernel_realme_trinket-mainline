@@ -397,7 +397,6 @@ static void nt36xxx_report(struct nt36xxx_ts *ts)
 	}
 
 	if (i == 7) {
-		cancel_delayed_work(&ts->work);
 		schedule_delayed_work(&ts->work, 100);
 		goto xfer_error;
 	}
