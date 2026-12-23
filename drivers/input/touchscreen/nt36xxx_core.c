@@ -356,12 +356,13 @@ static void nt36xxx_report(struct nt36xxx_ts *ts)
 		goto xfer_error;
 	}
 
-	/* wdt recovery and esd check */
-	for (i = 0; i < 7; i++) {
-		if ((point[i] != 0xFD) && (point[i] != 0xFE) && (point[i] != 0x77)) {
+	/* wdt recovery and esd check, point[0] is a dummy byte */
+	for (i = 1; i < 7; i++) {
+		if ((point[i] != 0xFD) && (point[i] != 0xFE) && (point[i] != 0x77))
 			break;
-		}
+	}
 
+	if (i == 7) {
 		cancel_delayed_work(&ts->work);
 		schedule_delayed_work(&ts->work, 100);
 		goto xfer_error;
@@ -800,9 +801,10 @@ upload:
 
 	/* nvt_bld_crc_enable() */
 	/* crc enable */
-	regmap_raw_read(ts->regmap, ts->mmap[MMAP_BLD_CRC_EN_ADDR], val, 1);
+	/* val[0] is a dummy byte */
+	regmap_raw_read(ts->regmap, ts->mmap[MMAP_BLD_CRC_EN_ADDR], val, 2);
 
-	val[0] |= 1 << 7;
+	val[0] = val[1] | (1 << 7);
 	regmap_raw_write(ts->regmap, ts->mmap[MMAP_BLD_CRC_EN_ADDR], val, 1);
 
 	/* enable fw crc */
@@ -831,10 +833,11 @@ check_fw:
 	if (ret)
 		goto release_fw_buf;
 
+	/* val[0] is a dummy byte, then the version and its complement */
 	dev_dbg(ts->dev, "Get default fw_ver=%d, max_x=%d, max_y=%d\n",
-				val[2], ts->prop.max_x, ts->prop.max_y);
+				val[1], ts->prop.max_x, ts->prop.max_y);
 
-	if (val[0] != 0xff && retry < 5) {
+	if (val[1] + val[2] != 0xff && retry < 5) {
 		dev_err(ts->dev, "FW info is broken! fw_ver=0x%02X, ~fw_ver=0x%02X\n", val[1], val[2]);
 		retry++;
 		goto check_fw;
