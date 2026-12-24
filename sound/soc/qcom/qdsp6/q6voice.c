@@ -97,13 +97,13 @@ struct q6voice {
 };
 
 /*
- * The modem names the voice session of each subscription: the primary one
- * is "default modem voice", the secondary one is known by its voice system
- * id, as in the vendor driver.
+ * The modem names the voice session of each subscription by its voice system
+ * id. On these phones calls run in the multimode sessions VoiceMMode1 and
+ * VoiceMMode2, the only call paths in the vendor system's mixer file.
  */
 static const char * const q6voice_session_names[Q6VOICE_SUB_COUNT] = {
-	[Q6VOICE_SUB_PRIMARY]	= "default modem voice",
-	[Q6VOICE_SUB_SECONDARY]	= "10DC1000",
+	[Q6VOICE_SUB_PRIMARY]	= "11C05000",
+	[Q6VOICE_SUB_SECONDARY]	= "11DC5000",
 };
 
 #define Q6VOICE_VOL_RAMP_MS	20
