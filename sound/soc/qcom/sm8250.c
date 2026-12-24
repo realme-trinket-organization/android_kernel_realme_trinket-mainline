@@ -66,6 +66,10 @@ static int sm8250_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
 
 	rate->min = rate->max = 48000;
 	channels->min = channels->max = 2;
+	/* the mic of the SM6125 boards, mono as in their vendor system */
+	if (snd_soc_rtd_to_cpu(rtd, 0)->id == TX_CODEC_DMA_TX_3 &&
+	    !strcmp(rtd->card->driver_name, "sm6125"))
+		channels->min = channels->max = 1;
 	snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
 
 	return 0;
