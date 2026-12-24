@@ -643,6 +643,8 @@ struct rx_macro {
 	int rx_port_value[RX_MACRO_PORTS_MAX];
 	u16 prim_int_users[INTERP_MAX];
 	int rx_mclk_users;
+	/* Playback DAIs whose stream is running, by ID */
+	unsigned long unmuted_dais;
 	int clsh_users;
 	int rx_mclk_cnt;
 	enum lpass_codec_version codec_version;
@@ -1901,53 +1903,65 @@ static int rx_macro_get_channel_map(const struct snd_soc_dai *dai,
 	return 0;
 }
 
+/*
+ * The mute of one interpolator. Unmuting also turns its path clock on, which
+ * nothing else does, and without it the interpolator takes no samples.
+ */
+static void rx_macro_interp_mute(struct snd_soc_component *component, int j,
+				 bool mute)
+{
+	struct rx_macro *rx = snd_soc_component_get_drvdata(component);
+	u16 reg, mix_reg, dsm_reg, int_mux_cfg0, int_mux_cfg1;
+	u8 int_mux_cfg0_val, int_mux_cfg1_val;
+
+	reg = CDC_RX_RXn_RX_PATH_CTL(rx, j);
+	mix_reg = CDC_RX_RXn_RX_PATH_MIX_CTL(rx, j);
+	dsm_reg = CDC_RX_RXn_RX_PATH_DSM_CTL(rx, j);
+
+	if (mute) {
+		snd_soc_component_update_bits(component, reg,
+					      CDC_RX_PATH_PGA_MUTE_MASK,
+					      CDC_RX_PATH_PGA_MUTE_ENABLE);
+		snd_soc_component_update_bits(component, mix_reg,
+					      CDC_RX_PATH_PGA_MUTE_MASK,
+					      CDC_RX_PATH_PGA_MUTE_ENABLE);
+	} else {
+		snd_soc_component_update_bits(component, reg,
+					      CDC_RX_PATH_PGA_MUTE_MASK, 0x0);
+		snd_soc_component_update_bits(component, mix_reg,
+					      CDC_RX_PATH_PGA_MUTE_MASK, 0x0);
+	}
+
+	int_mux_cfg0 = CDC_RX_INP_MUX_RX_INT0_CFG0 + j * 8;
+	int_mux_cfg1 = int_mux_cfg0 + 4;
+	int_mux_cfg0_val = snd_soc_component_read(component, int_mux_cfg0);
+	int_mux_cfg1_val = snd_soc_component_read(component, int_mux_cfg1);
+
+	if (snd_soc_component_read(component, dsm_reg) & 0x01) {
+		if (int_mux_cfg0_val || (int_mux_cfg1_val & 0xF0))
+			snd_soc_component_update_bits(component, reg, 0x20, 0x20);
+		if (int_mux_cfg1_val & 0x0F) {
+			snd_soc_component_update_bits(component, reg, 0x20, 0x20);
+			snd_soc_component_update_bits(component, mix_reg, 0x20,
+						      0x20);
+		}
+	}
+}
+
 static int rx_macro_digital_mute(struct snd_soc_dai *dai, int mute, int stream)
 {
 	struct snd_soc_component *component = dai->component;
 	struct rx_macro *rx = snd_soc_component_get_drvdata(component);
-	uint16_t j, reg, mix_reg, dsm_reg;
-	u16 int_mux_cfg0, int_mux_cfg1;
-	u8 int_mux_cfg0_val, int_mux_cfg1_val;
+	int j;
 
 	switch (dai->id) {
 	case RX_MACRO_AIF1_PB:
 	case RX_MACRO_AIF2_PB:
 	case RX_MACRO_AIF3_PB:
 	case RX_MACRO_AIF4_PB:
-		for (j = 0; j < INTERP_MAX; j++) {
-			reg = CDC_RX_RXn_RX_PATH_CTL(rx, j);
-			mix_reg = CDC_RX_RXn_RX_PATH_MIX_CTL(rx, j);
-			dsm_reg = CDC_RX_RXn_RX_PATH_DSM_CTL(rx, j);
-
-			if (mute) {
-				snd_soc_component_update_bits(component, reg,
-							      CDC_RX_PATH_PGA_MUTE_MASK,
-							      CDC_RX_PATH_PGA_MUTE_ENABLE);
-				snd_soc_component_update_bits(component, mix_reg,
-							      CDC_RX_PATH_PGA_MUTE_MASK,
-							      CDC_RX_PATH_PGA_MUTE_ENABLE);
-			} else {
-				snd_soc_component_update_bits(component, reg,
-							      CDC_RX_PATH_PGA_MUTE_MASK, 0x0);
-				snd_soc_component_update_bits(component, mix_reg,
-							      CDC_RX_PATH_PGA_MUTE_MASK, 0x0);
-			}
-
-			int_mux_cfg0 = CDC_RX_INP_MUX_RX_INT0_CFG0 + j * 8;
-			int_mux_cfg1 = int_mux_cfg0 + 4;
-			int_mux_cfg0_val = snd_soc_component_read(component, int_mux_cfg0);
-			int_mux_cfg1_val = snd_soc_component_read(component, int_mux_cfg1);
-
-			if (snd_soc_component_read(component, dsm_reg) & 0x01) {
-				if (int_mux_cfg0_val || (int_mux_cfg1_val & 0xF0))
-					snd_soc_component_update_bits(component, reg, 0x20, 0x20);
-				if (int_mux_cfg1_val & 0x0F) {
-					snd_soc_component_update_bits(component, reg, 0x20, 0x20);
-					snd_soc_component_update_bits(component, mix_reg, 0x20,
-								      0x20);
-				}
-			}
-		}
+		assign_bit(dai->id, &rx->unmuted_dais, !mute);
+		for (j = 0; j < INTERP_MAX; j++)
+			rx_macro_interp_mute(component, j, mute);
 		break;
 	default:
 		break;
@@ -2156,6 +2170,9 @@ static int rx_macro_enable_main_path(struct snd_soc_dapm_widget *w,
 	case SND_SOC_DAPM_POST_PMU:
 		snd_soc_component_write(component, gain_reg,
 			snd_soc_component_read(component, gain_reg));
+		/* moved here while a stream plays */
+		if (rx->unmuted_dais)
+			rx_macro_interp_mute(component, w->shift, false);
 		break;
 	case SND_SOC_DAPM_POST_PMD:
 		rx_macro_enable_interp_clk(component, event, w->shift);
@@ -2789,6 +2806,9 @@ static int rx_macro_enable_mix_path(struct snd_soc_dapm_widget *w,
 	case SND_SOC_DAPM_POST_PMU:
 		snd_soc_component_write(component, gain_reg,
 					snd_soc_component_read(component, gain_reg));
+		/* moved here while a stream plays */
+		if (rx->unmuted_dais)
+			rx_macro_interp_mute(component, w->shift, false);
 		break;
 	case SND_SOC_DAPM_POST_PMD:
 		/* Clk Disable */
