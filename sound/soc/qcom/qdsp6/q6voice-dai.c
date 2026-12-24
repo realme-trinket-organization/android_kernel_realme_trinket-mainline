@@ -15,25 +15,34 @@
 
 #define DRV_NAME	"q6voice-dai"
 
-static int q6voice_dai_startup(struct snd_pcm_substream *substream,
+/*
+ * The DSP sets the call up with the ports it finds running, so the call starts
+ * at prepare, after the back end has started its port, and stops at hw_free,
+ * before the back end stops it.
+ */
+static int q6voice_dai_prepare(struct snd_pcm_substream *substream,
+			       struct snd_soc_dai *dai)
+{
+	struct q6voice *v = snd_soc_dai_get_drvdata(dai);
+	int ret;
+
+	ret = q6voice_start(v, Q6VOICE_PATH_VOICE, substream->stream);
+
+	/* a stream can be prepared again while its call is up */
+	return ret == -EALREADY ? 0 : ret;
+}
+
+static int q6voice_dai_hw_free(struct snd_pcm_substream *substream,
 			       struct snd_soc_dai *dai)
 {
 	struct q6voice *v = snd_soc_dai_get_drvdata(dai);
 
-	return q6voice_start(v, Q6VOICE_PATH_VOICE, substream->stream);
-}
-
-static void q6voice_dai_shutdown(struct snd_pcm_substream *substream,
-				 struct snd_soc_dai *dai)
-{
-	struct q6voice *v = snd_soc_dai_get_drvdata(dai);
-
-	q6voice_stop(v, Q6VOICE_PATH_VOICE, substream->stream);
+	return q6voice_stop(v, Q6VOICE_PATH_VOICE, substream->stream);
 }
 
 static struct snd_soc_dai_ops q6voice_dai_ops = {
-	.startup = q6voice_dai_startup,
-	.shutdown = q6voice_dai_shutdown,
+	.prepare = q6voice_dai_prepare,
+	.hw_free = q6voice_dai_hw_free,
 };
 
 static struct snd_soc_dai_driver q6voice_dais[] = {
