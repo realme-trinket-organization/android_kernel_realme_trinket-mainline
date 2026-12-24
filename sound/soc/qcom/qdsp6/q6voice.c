@@ -296,6 +296,12 @@ static int q6voice_path_start(struct q6voice_path *p)
 			return PTR_ERR(cvp);
 		p->runtime->sessions[Q6VOICE_SERVICE_CVP] = cvp;
 
+		/* what the vendor driver tells it; the call goes on without */
+		ret = q6cvp_set_port_formats(cvp, q6afe_get_port_id(p->tx_port),
+					     q6afe_get_port_id(p->rx_port));
+		if (ret)
+			dev_warn(dev, "port formats not set: %d\n", ret);
+
 		if (p->v->cal)
 			q6voice_cal_register(p, p->v->cal);
 	}

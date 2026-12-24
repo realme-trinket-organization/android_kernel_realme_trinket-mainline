@@ -10,6 +10,8 @@ struct q6voice_session *q6cvp_session_create(enum q6voice_path_type path,
 					     u16 tx_port, u16 rx_port,
 					     u32 tx_topology, u32 rx_topology);
 int q6cvp_enable(struct q6voice_session *cvp, bool enable);
+int q6cvp_set_port_formats(struct q6voice_session *cvp, u16 tx_port,
+			   u16 rx_port);
 
 int q6cvp_register_dev_cfg(struct q6voice_session *cvp, u32 handle, u64 addr,
 			   u32 size);
