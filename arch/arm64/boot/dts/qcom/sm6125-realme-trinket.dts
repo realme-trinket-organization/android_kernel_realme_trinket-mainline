@@ -53,6 +53,7 @@
 	aliases {
 		mmc0 = &sdhc_1; /* eMMC */
 		mmc1 = &sdhc_2; /* microSD */
+		serial1 = &uart9; /* Bluetooth */
 	};
 
 	chosen {
@@ -373,6 +374,10 @@
 	status = "okay";
 };
 
+&qupv3_id_1 {
+	status = "okay";
+};
+
 /*
  * The stock firmware on the modem partition, reached through a link in
  * /vendor/firmware. There are two builds; adsp_v2 has the drivers of
@@ -655,6 +660,21 @@
 
 &txmacro {
 	status = "okay";
+};
+
+&uart9 {
+	status = "okay";
+
+	/* The firmware is on the bluetooth partition */
+	bluetooth {
+		compatible = "qcom,wcn3990-bt";
+
+		vddio-supply = <&vreg_l9a>;
+		vddxo-supply = <&vreg_l16a>;
+		vddrf-supply = <&vreg_l17a>;
+		vddch0-supply = <&vreg_l23a>;
+		max-speed = <3200000>;
+	};
 };
 
 &usb3 {
