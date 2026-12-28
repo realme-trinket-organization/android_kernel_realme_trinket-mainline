@@ -636,6 +636,11 @@ struct ath10k_hw_params {
 
 	bool delay_unmap_buffer;
 
+	/* The firmware starts a station vdev only once it has a peer for the
+	 * access point
+	 */
+	bool sta_peer_before_vdev_start;
+
 	/* The hardware support multicast frame registrations */
 	bool mcast_frame_registration;
 };

@@ -592,6 +592,9 @@ struct ath10k_vif {
 
 	bool is_started;
 	bool is_up;
+	/* the start waits for a peer, protected by conf_mutex */
+	bool start_pending;
+	struct cfg80211_chan_def pending_def;
 	bool spectral_enabled;
 	bool ps;
 	u32 aid;

@@ -7490,6 +7490,71 @@ static void ath10k_mac_vif_stations_tid_conf(void *data,
 	ieee80211_queue_work(iter_data->ar->hw, &arsta->tid_config_wk);
 }
 
+static int ath10k_mac_vif_start(struct ath10k_vif *arvif,
+				const struct cfg80211_chan_def *def)
+{
+	struct ath10k *ar = arvif->ar;
+	struct ieee80211_vif *vif = arvif->vif;
+	int ret;
+
+	lockdep_assert_held(&ar->conf_mutex);
+
+	ret = ath10k_vdev_start(arvif, def);
+	if (ret) {
+		ath10k_warn(ar, "failed to start vdev %i addr %pM on freq %d: %d\n",
+			    arvif->vdev_id, vif->addr,
+			    def->chan->center_freq, ret);
+		return ret;
+	}
+
+	arvif->is_started = true;
+
+	ret = ath10k_mac_vif_setup_ps(arvif);
+	if (ret) {
+		ath10k_warn(ar, "failed to update vdev %i ps: %d\n",
+			    arvif->vdev_id, ret);
+		goto err_stop;
+	}
+
+	if (vif->type == NL80211_IFTYPE_MONITOR) {
+		ret = ath10k_wmi_vdev_up(ar, arvif->vdev_id, 0, vif->addr);
+		if (ret) {
+			ath10k_warn(ar, "failed to up monitor vdev %i: %d\n",
+				    arvif->vdev_id, ret);
+			goto err_stop;
+		}
+
+		arvif->is_up = true;
+	}
+
+	if (ath10k_mac_can_set_cts_prot(arvif)) {
+		ret = ath10k_mac_set_cts_prot(arvif);
+		if (ret)
+			ath10k_warn(ar, "failed to set cts protection for vdev %d: %d\n",
+				    arvif->vdev_id, ret);
+	}
+
+	if (ath10k_peer_stats_enabled(ar) &&
+	    ar->hw_params.tx_stats_over_pktlog) {
+		ar->pktlog_filter |= ATH10K_PKTLOG_PEER_STATS;
+		ret = ath10k_wmi_pdev_pktlog_enable(ar,
+						    ar->pktlog_filter);
+		if (ret) {
+			ath10k_warn(ar, "failed to enable pktlog %d\n", ret);
+			goto err_stop;
+		}
+	}
+
+	return 0;
+
+err_stop:
+	ath10k_vdev_stop(arvif);
+	arvif->is_started = false;
+	ath10k_mac_vif_setup_ps(arvif);
+
+	return ret;
+}
+
 static int ath10k_sta_state(struct ieee80211_hw *hw,
 			    struct ieee80211_vif *vif,
 			    struct ieee80211_sta *sta,
@@ -7596,6 +7661,18 @@ static int ath10k_sta_state(struct ieee80211_hw *hw,
 						ATH10K_MAX_NUM_PEER_IDS);
 
 		spin_unlock_bh(&ar->data_lock);
+
+		if (arvif->start_pending) {
+			ret = ath10k_mac_vif_start(arvif, &arvif->pending_def);
+			if (ret) {
+				ath10k_peer_delete(ar, arvif->vdev_id,
+						   sta->addr);
+				ath10k_mac_dec_num_stations(arvif, sta);
+				kfree(arsta->tx_stats);
+				goto exit;
+			}
+			arvif->start_pending = false;
+		}
 
 		if (!sta->tdls)
 			goto exit;
@@ -8982,6 +9059,23 @@ unlock:
 	mutex_unlock(&ar->conf_mutex);
 }
 
+static bool ath10k_mac_vdev_has_peer(struct ath10k *ar, u32 vdev_id)
+{
+	struct ath10k_peer *peer;
+	bool found = false;
+
+	spin_lock_bh(&ar->data_lock);
+	list_for_each_entry(peer, &ar->peers, list) {
+		if (peer->vdev_id == vdev_id) {
+			found = true;
+			break;
+		}
+	}
+	spin_unlock_bh(&ar->data_lock);
+
+	return found;
+}
+
 static int
 ath10k_mac_op_assign_vif_chanctx(struct ieee80211_hw *hw,
 				 struct ieee80211_vif *vif,
@@ -8999,65 +9093,25 @@ ath10k_mac_op_assign_vif_chanctx(struct ieee80211_hw *hw,
 		   ctx, arvif->vdev_id);
 
 	if (WARN_ON(arvif->is_started)) {
-		mutex_unlock(&ar->conf_mutex);
-		return -EBUSY;
+		ret = -EBUSY;
+		goto unlock;
 	}
 
-	ret = ath10k_vdev_start(arvif, &ctx->def);
-	if (ret) {
-		ath10k_warn(ar, "failed to start vdev %i addr %pM on freq %d: %d\n",
-			    arvif->vdev_id, vif->addr,
-			    ctx->def.chan->center_freq, ret);
-		goto err;
+	/* mac80211 assigns the channel first and adds the access point after.
+	 * ath10k_sta_state() then starts the vdev.
+	 */
+	if (ar->hw_params.sta_peer_before_vdev_start &&
+	    arvif->vdev_type == WMI_VDEV_TYPE_STA &&
+	    !ath10k_mac_vdev_has_peer(ar, arvif->vdev_id)) {
+		arvif->pending_def = ctx->def;
+		arvif->start_pending = true;
+		ret = 0;
+		goto unlock;
 	}
 
-	arvif->is_started = true;
+	ret = ath10k_mac_vif_start(arvif, &ctx->def);
 
-	ret = ath10k_mac_vif_setup_ps(arvif);
-	if (ret) {
-		ath10k_warn(ar, "failed to update vdev %i ps: %d\n",
-			    arvif->vdev_id, ret);
-		goto err_stop;
-	}
-
-	if (vif->type == NL80211_IFTYPE_MONITOR) {
-		ret = ath10k_wmi_vdev_up(ar, arvif->vdev_id, 0, vif->addr);
-		if (ret) {
-			ath10k_warn(ar, "failed to up monitor vdev %i: %d\n",
-				    arvif->vdev_id, ret);
-			goto err_stop;
-		}
-
-		arvif->is_up = true;
-	}
-
-	if (ath10k_mac_can_set_cts_prot(arvif)) {
-		ret = ath10k_mac_set_cts_prot(arvif);
-		if (ret)
-			ath10k_warn(ar, "failed to set cts protection for vdev %d: %d\n",
-				    arvif->vdev_id, ret);
-	}
-
-	if (ath10k_peer_stats_enabled(ar) &&
-	    ar->hw_params.tx_stats_over_pktlog) {
-		ar->pktlog_filter |= ATH10K_PKTLOG_PEER_STATS;
-		ret = ath10k_wmi_pdev_pktlog_enable(ar,
-						    ar->pktlog_filter);
-		if (ret) {
-			ath10k_warn(ar, "failed to enable pktlog %d\n", ret);
-			goto err_stop;
-		}
-	}
-
-	mutex_unlock(&ar->conf_mutex);
-	return 0;
-
-err_stop:
-	ath10k_vdev_stop(arvif);
-	arvif->is_started = false;
-	ath10k_mac_vif_setup_ps(arvif);
-
-err:
+unlock:
 	mutex_unlock(&ar->conf_mutex);
 	return ret;
 }
@@ -9077,6 +9131,12 @@ ath10k_mac_op_unassign_vif_chanctx(struct ieee80211_hw *hw,
 	ath10k_dbg(ar, ATH10K_DBG_MAC,
 		   "mac chanctx unassign ptr %p vdev_id %i\n",
 		   ctx, arvif->vdev_id);
+
+	if (arvif->start_pending) {
+		arvif->start_pending = false;
+		mutex_unlock(&ar->conf_mutex);
+		return;
+	}
 
 	WARN_ON(!arvif->is_started);
 
